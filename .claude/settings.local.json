@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -iE \"\\\\.\\(png|jpg|jpeg|gif|webp\\)$\")",
+      "Bash(node -c yaozhai-run.html)"
+    ]
+  }
+}
