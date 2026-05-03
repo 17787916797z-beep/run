@@ -14,6 +14,7 @@ overflow:hidden;
 background:linear-gradient(#1E3A8A,#0F172A);
 color:white;
 font-family:"Microsoft YaHei",system-ui}
+/* 游戏画布外框：勿用 ::before 铺底纹，避免与旧版「斜向半透明黄条纹」装饰混淆 */
 .game-frame{
 border:2px solid rgba(30,41,59,.92);
 box-shadow:0 0 0 1px rgba(15,23,42,.4),0 18px 45px rgba(0,0,0,.35);
@@ -257,6 +258,7 @@ transform:rotate(-15deg)}
 </footer>
 </main>
 <script>
+/* 后期更新位置：游戏参数调整区、配色方案修改区、科普文本修改区、场景元素替换区。文化参数集中在 cfg：速度、跳跃、道具分值、科普文本、场景解锁。 */
 const $ = i => document.getElementById(i), 
       cv = $('cv'), 
       x = cv.getContext('2d'), 
@@ -290,6 +292,7 @@ let G, ac, muted = localStorage.yaoMute === '1',
 
 $('best').textContent = best;
 
+// 加载背景图片
 function loadBgImages() {
   const bgNames = ['1.png', '2.png', '3.png', '4.png'];
   bgNames.forEach((name, index) => {
@@ -297,10 +300,15 @@ function loadBgImages() {
     img.src = name;
     img.onload = () => {
       bgImages[index] = img;
+      console.log(`背景图片 ${name} 加载成功`);
+    };
+    img.onerror = () => {
+      console.error(`背景图片 ${name} 加载失败`);
     };
   });
 }
 
+// 音频加载
 let bgmAudio = null;
 let failAudio = null;
 
@@ -312,27 +320,45 @@ function loadAudios() {
 
   failAudio = new Audio('fail.mp3');
   failAudio.preload = 'auto';
+
+  bgmAudio.addEventListener('canplaythrough', () => {
+    console.log('背景音乐加载成功');
+  });
+  bgmAudio.addEventListener('error', () => {
+    console.error('背景音乐加载失败');
+  });
+  failAudio.addEventListener('canplaythrough', () => {
+    console.log('失败音效加载成功');
+  });
+  failAudio.addEventListener('error', () => {
+    console.error('失败音效加载失败');
+  });
 }
 
+// 播放背景音乐
 function playBgm() {
   if (muted || !bgmAudio || !bgmAudio.paused) return;
   bgmAudio.play().catch(() => {});
 }
 
+// 暂停背景音乐
 function pauseBgm() {
   if (bgmAudio && !bgmAudio.paused) {
     bgmAudio.pause();
   }
 }
 
+// 播放失败音效
 function playFail() {
   if (muted || !failAudio) return;
   failAudio.currentTime = 0;
   failAudio.play().catch(() => {});
 }
 
+// 初始化音频加载
 loadAudios();
 
+// 加载道具图片
 function loadItemImages() {
   const itemNames = ['item_0.png', 'item_1.png', 'item_2.png', 'item_3.png', 'item_4.png'];
   itemNames.forEach((name, index) => {
@@ -341,9 +367,13 @@ function loadItemImages() {
     img.onload = () => {
       itemImages[index] = img;
     };
+    img.onerror = () => {
+      console.error(`道具图片 ${name} 加载失败`);
+    };
   });
 }
 
+// 加载障碍物图片
 function loadObsImages() {
   const obsNames = ['obs_0.png', 'obs_1.png', 'obs_2.png', 'obs_3.png', 'obs_4.png', 'obs_5.png', 'obs_6.png', 'obs_7.png'];
   obsNames.forEach((name, index) => {
@@ -352,9 +382,13 @@ function loadObsImages() {
     img.onload = () => {
       obsImages[index] = img;
     };
+    img.onerror = () => {
+      console.error(`障碍物图片 ${name} 加载失败`);
+    };
   });
 }
 
+// 初始化所有图片加载
 loadBgImages();
 loadItemImages();
 loadObsImages();
@@ -430,6 +464,7 @@ function reset() {
   G.p.y = G.ground - G.p.h;
   $('start').classList.add('hidden');
   $('over').className = 'hidden absolute inset-0 z-40 items-center justify-center bg-[#0f2545]/85 backdrop-blur p-4';
+  // 随机选择背景图片
   const loadedImages = bgImages.filter(img => img && img.complete);
   currentBgIndex = loadedImages.length > 0 ? Math.floor(Math.random() * loadedImages.length) : 0;
   playBgm();
@@ -506,12 +541,14 @@ function upd(dt) {
   G.no -= dt;
   G.ni -= dt;
 
+  // 背景自动切换
   G.bgTimer = (G.bgTimer || 0) + dt;
   if (G.bgTimer >= G.bgSwitchInterval) {
     G.bgTimer = 0;
     switchBackground();
   }
 
+  // 背景切换过渡：仅在 switchBackground 设置了 prev/next 时累加，否则会一直处在 (0,1) 却又不画图，配合 clearRect 背景会消失
   if (G.bgPrevIndex >= 0 && G.bgNextIndex >= 0) {
     G.bgTransition = (G.bgTransition || 0) + dt;
     if (G.bgTransition >= 1) {
@@ -564,9 +601,11 @@ function upd(dt) {
   for (let it of G.its) {
     it.x -= G.sp * dt;
     
+    // 道具动画效果
     if (!it.anim) it.anim = 0;
     it.anim += dt * 3;
     
+    // 检测碰撞
     if (hit(
       { x: p.x + 8, y: p.y + 6, w: p.w - 16, h: p.h - 10 },
       { x: it.x - it.r, y: it.y - it.r, w: it.r * 2, h: it.r * 2 }
@@ -577,35 +616,43 @@ function upd(dt) {
       it.gotY = it.y;
       
       if (it.i === 4) {
+        // 草药香囊：恢复生命
         if (G.hp < cfg.maxHp) {
           G.hp++;
           tip(cfg.it[it.i][2] + '（生命+1）');
+          // 清脆的治疗音效：上升音阶
           snd(880, .06, 'sine');
           setTimeout(() => snd(1100, .06, 'sine'), 50);
           setTimeout(() => snd(1320, .08, 'sine'), 100);
+          // 治疗特效
           it.healEffect = true;
         } else {
           tip(cfg.it[it.i][2] + '（生命已满）');
           snd(660, .08, 'sine');
         }
       } else {
+        // 普通道具：加分
         G.cnt++;
         G.combo++;
         G.ct = 2.2;
         let bonus = cfg.it[it.i][1] + (G.combo - 1) * 5;
         G.score += bonus;
         
+        // 显示加分文字
         it.scoreText = '+' + bonus;
         if (G.combo > 1) it.comboText = 'x' + G.combo;
         
         tip(cfg.it[it.i][2] + (G.combo > 1 ? ' 连击×' + G.combo + ' +' + bonus : ' +' + bonus));
         
-        const baseTones = [1047, 1175, 1319, 1480];
+        // 清脆的收集音效：使用三角波和正弦波混合
+        const baseTones = [1047, 1175, 1319, 1480]; // C6, D6, E6, F#6 更高音阶
         const tone = baseTones[it.i] || 1319;
         
+        // 主音效：清脆的叮当声
         snd(tone, .05, 'triangle');
         setTimeout(() => snd(tone * 1.5, .04, 'sine'), 40);
         
+        // 连击音效：更清脆的上升音阶
         if (G.combo > 1) {
           setTimeout(() => {
             snd(1760 + G.combo * 88, .04, 'sine');
@@ -615,6 +662,7 @@ function upd(dt) {
       }
     }
     
+    // 更新收集动画
     if (it.got && it.gotTime !== undefined) {
       it.gotTime += dt;
     }
@@ -730,6 +778,7 @@ function ground() {
   x.fillStyle = '#5b3a1e';
   x.fillRect(0, g, w, h - g);
 
+  // 织锦式菱格（靛蓝 + 土金线，仿瑶绣几何骨架）
   x.save();
   x.beginPath();
   x.rect(0, g + 6, w, 22);
@@ -755,6 +804,7 @@ function ground() {
   }
   x.restore();
 
+  // 简化八角花（八角星），错落排布
   x.save();
   x.beginPath();
   x.rect(0, g + 30, w, Math.max(8, h - g - 30));
@@ -788,6 +838,7 @@ function ground() {
   }
   x.restore();
 
+  // 靛蓝「回纹」细带（直角折线连续，草带之上）
   const bandTop = g - 26, bandH = 8;
   x.fillStyle = '#0f172a';
   x.fillRect(0, bandTop, w, bandH);
@@ -819,11 +870,13 @@ function ground() {
   x.lineWidth = 0.65;
   x.stroke();
 
+  // 草地
   x.fillStyle = '#14532d';
   x.fillRect(0, g - 18, w, 22);
   x.fillStyle = '#166534';
   x.fillRect(0, g - 16, w, 20);
 
+  // 草缘「牙子」边饰 + 细金线（常见瑶绣边饰意象）
   x.strokeStyle = '#ca8a04';
   x.lineWidth = 1.5;
   x.beginPath();
@@ -853,6 +906,7 @@ function player() {
   x.lineCap = 'round';
   x.lineJoin = 'round';
 
+  // 影子
   x.globalAlpha = .22;
   x.fillStyle = '#000';
   x.beginPath();
@@ -860,6 +914,7 @@ function player() {
   x.fill();
   x.globalAlpha = 1;
 
+  // 后侧腿
   x.strokeStyle = '#5b2b15';
   x.lineWidth = 8;
   x.beginPath();
@@ -871,12 +926,14 @@ function player() {
   x.lineTo(24 + run * 13, 88);
   x.stroke();
 
+  // 鞋
   x.fillStyle = '#111827';
   x.beginPath();
   x.ellipse(-25 - run * 12, 89, 10, 4, 0, 0, 7);
   x.ellipse(24 + run * 13, 89, 10, 4, 0, 0, 7);
   x.fill();
 
+  // 裙摆与百褶
   x.fillStyle = '#233e62';
   x.beginPath();
   x.moveTo(-28, 55);
@@ -894,6 +951,7 @@ function player() {
     x.stroke();
   }
 
+  // 身体：靛蓝上衣和红色腰带
   x.fillStyle = '#1a365d';
   x.beginPath();
   x.roundRect ? x.roundRect(-22, 20, 44, 42, 8) : x.rect(-22, 20, 44, 42);
@@ -911,6 +969,7 @@ function player() {
   x.fillStyle = '#991b1b';
   x.fillRect(-24, 55, 48, 8);
 
+  // 手臂摆动
   x.strokeStyle = '#1a365d';
   x.lineWidth = 8;
   x.beginPath();
@@ -930,12 +989,14 @@ function player() {
   x.lineTo(22 + run * 14, 61);
   x.stroke();
 
+  // 颈部与脸部
   x.fillStyle = '#d7a06b';
   x.fillRect(-6, 15, 12, 10);
   x.beginPath();
   x.arc(0, 7, 15, 0, 7);
   x.fill();
 
+  // 头发
   x.fillStyle = '#111827';
   x.beginPath();
   x.arc(0, 2, 17, 3.1, 6.25);
@@ -944,6 +1005,7 @@ function player() {
   x.quadraticCurveTo(-17, 10, -17, 2);
   x.fill();
 
+  // 脸
   x.fillStyle = '#d7a06b';
   x.beginPath();
   x.arc(0, 8, 13, 0, 7);
@@ -959,6 +1021,7 @@ function player() {
   x.arc(0, 12, 4, 0, 3.14);
   x.stroke();
 
+  // 银饰头冠、耳饰和胸饰
   x.fillStyle = '#e5e7eb';
   x.beginPath();
   x.arc(0, -8, 19, 3.14, 6.28);
@@ -997,36 +1060,43 @@ function player() {
 function drawO(o) {
   x.save();
   x.translate(o.x, o.y);
+  x.shadowBlur = 0;
+  x.shadowOffsetX = 0;
+  x.shadowOffsetY = 0;
+  x.shadowColor = 'transparent';
+
   const img = obsImages[o.i];
+
   if (img && img.complete) {
     x.drawImage(img, -o.w/2, -o.h/2, o.w, o.h);
   } else {
     if (o.i === 0) {
       x.fillStyle = '#4b2a13';
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
+      x.fillStyle = '#111';
+      x.beginPath(); x.arc(0, -o.h/4, o.w/4, 0, 7); x.fill();
     } else if (o.i === 1) {
       x.fillStyle = '#8B4513';
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
     } else if (o.i === 2) {
       x.fillStyle = '#b45309';
-      x.beginPath();
-      x.ellipse(0, -o.h/4, o.w/2, o.h/2, 0, 0, 7);
-      x.fill();
+      x.beginPath(); x.ellipse(0, -o.h/4, o.w/2, o.h/2, 0, 0, 7); x.fill();
     } else if (o.i === 3) {
       x.fillStyle = '#6b7280';
-      x.beginPath();
-      x.ellipse(0, 0, o.w/2, o.h/2, 0, 0, 7);
-      x.fill();
+      x.beginPath(); x.ellipse(0, 0, o.w/2, o.h/2, 0, 0, 7); x.fill();
     } else if (o.i === 4) {
       x.fillStyle = '#5b2b15';
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
     } else if (o.i === 5) {
       x.fillStyle = '#0f172a';
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
+      x.fillStyle = '#1f2937';
+      x.fillRect(-o.w/2 + 8, -o.h/2 + 5, o.w - 16, 10);
     } else if (o.i === 6) {
       x.fillStyle = '#92400e';
       x.rotate(-.14);
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
+      x.fillRect(-o.w/2 + 8, -o.h/2 + 8, o.w - 10, 12);
     } else {
       x.fillStyle = '#166534';
       x.fillRect(-o.w/2, -o.h/2, o.w, o.h);
@@ -1038,9 +1108,15 @@ function drawO(o) {
 function drawI(it) {
   x.save();
   x.translate(it.x, it.y);
+  x.shadowBlur = 0;
+  x.shadowOffsetX = 0;
+  x.shadowOffsetY = 0;
+  x.shadowColor = 'transparent';
+
   const imgSize = it.r ? it.r * 2 : 44;
   const img = itemImages[it.i];
 
+  // 收集动画效果
   if (it.got && it.gotTime !== undefined) {
     const t = it.gotTime;
     const scale = 1 + t * 2;
@@ -1048,6 +1124,7 @@ function drawI(it) {
     x.globalAlpha = Math.max(0, alpha);
     x.scale(scale, scale);
     
+    // 治疗特效：绿色光环
     if (it.healEffect) {
       x.strokeStyle = '#22c55e';
       x.lineWidth = 3;
@@ -1061,6 +1138,7 @@ function drawI(it) {
       x.stroke();
     }
     
+    // 加分文字显示
     if (it.scoreText) {
       x.globalAlpha = alpha;
       x.font = 'bold 20px Arial';
@@ -1080,8 +1158,11 @@ function drawI(it) {
     
     x.globalAlpha = Math.max(0, alpha);
   } else {
+    // 未收集时的浮动动画
     const float = Math.sin((it.anim || 0) * Math.PI * 2) * 8;
     x.translate(0, float);
+    
+    // 发光效果
     const glowColors = ['#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'];
     x.shadowBlur = 15;
     x.shadowColor = glowColors[it.i] || '#3b82f6';
@@ -1108,6 +1189,7 @@ function drawI(it) {
 }
 
 function render() {
+  // 背景图若有透明像素，不会盖住上一帧内容，障碍物会叠成横向拖影；每帧先整屏清空
   x.globalCompositeOperation = 'source-over';
   x.globalAlpha = 1;
   if (G && G.w > 0 && G.h > 0) x.clearRect(0, 0, G.w, G.h);
@@ -1187,6 +1269,10 @@ for (let i = 0; i < 3; i++) {
 }
 $('hp').innerHTML = hpHtml;
 render();
+console.log('游戏初始化完成');
+console.log('开始按钮:', $('go'));
+console.log('重置函数:', reset);
+console.log('按 B 键切换背景图片');
 </script>
 </body>
 </html>
